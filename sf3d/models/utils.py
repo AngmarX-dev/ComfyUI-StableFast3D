@@ -94,6 +94,9 @@ def scale_tensor(
 
 
 def dilate_fill(img, mask, iterations=10):
+    # The texture baker may return its mask on CPU while the image is on CUDA.
+    # Keep both tensors on the same device before unfold/pooling operations.
+    mask = mask.to(device=img.device)
     oldMask = mask.float()
     oldImg = img
 
