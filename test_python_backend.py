@@ -11,12 +11,15 @@ import torch
 from texture_baker import TextureBaker
 from uv_unwrapper import Unwrapper
 from sf3d.models.tokenizers.dinov2 import Dinov2Model
+from transformers.models.dinov2.configuration_dinov2 import Dinov2Config
 from sf3d.system import SF3D
 import open_clip
 
 
 def main() -> None:
     assert Dinov2Model is not None
+    config = Dinov2Config(mlp_ratio=4)
+    assert type(config.mlp_ratio) is int, type(config.mlp_ratio)
     assert SF3D is not None
     assert open_clip is not None
     baker = TextureBaker()

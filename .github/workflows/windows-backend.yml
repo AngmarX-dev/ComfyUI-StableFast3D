@@ -16,8 +16,8 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-      - name: Install CPU PyTorch for backend tests
-        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install CPU PyTorch and torchvision for backend tests
+        run: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
       - name: Install node dependencies
         run: python -m pip install -r requirements-node.txt
       - name: Compile Python sources

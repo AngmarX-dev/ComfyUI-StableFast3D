@@ -2,7 +2,6 @@ import os
 from typing import Any, Union
 
 import numpy as np
-import rembg
 import torch
 import torchvision.transforms.functional as torchvision_F
 from PIL import Image
@@ -60,6 +59,8 @@ def remove_background(
         do_remove = False
     do_remove = do_remove or force
     if do_remove:
+        # Keep rembg optional for the local ComfyUI path; the standalone CLI imports it when needed.
+        import rembg
         image = rembg.remove(image, session=rembg_session, **rembg_kwargs)
     return image
 
