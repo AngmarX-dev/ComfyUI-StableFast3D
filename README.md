@@ -20,8 +20,8 @@ This requirements file intentionally does not install or replace PyTorch/torchvi
 ## Nodes
 
 - **Stable Fast 3D Loader (Local)** — loads the local checkpoint.
-- **Stable Fast 3D Image to 3D (Local)** — reconstructs a textured mesh from one image.
-- **Stable Fast 3D Save GLB (Local)** — saves the GLB file to ComfyUI's output directory.
+- **Stable Fast 3D Image to 3D (Local)** — reconstructs a textured mesh from one image. `background_mode=auto` preserves an existing alpha channel and otherwise removes the background before reconstruction; use `keep` only when the full image should be treated as the subject. A supplied `MASK` input takes precedence.
+- **Stable Fast 3D Save GLB (Local)** — saves the GLB file to ComfyUI's output directory and returns a typed `model_3d` (`FILE_3D_GLB`) output for direct connection to ComfyUI's 3D Preview.
 
 For a 6 GB GPU, start at texture resolution **512** and `remesh=none`.
 
