@@ -139,12 +139,10 @@ class Unwrapper(nn.Module):
         Returns:
             Integer[Tensor, "Nf"]: Atlas index
         """
-        return torch.ops.UVUnwrapper.assign_faces_uv_to_atlas_index(
-            vertex_positions.cpu(),
-            triangle_idxs.cpu(),
-            face_uv.view(-1, 2).cpu(),
-            face_index.cpu(),
-        ).to(vertex_positions.device)
+        # Pure-Python fallback: retain cube-face grouping. The native BVH
+        # overlap splitting is intentionally omitted; overlapping projected
+        # islands may therefore cause texture artifacts on some meshes.
+        return face_index.to(device=vertex_positions.device, dtype=torch.long).clone()
 
     def _find_slice_offset_and_scale(
         self, index: Tensor
