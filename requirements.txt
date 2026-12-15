@@ -1,0 +1,4 @@
+# Standalone CLI dependencies; install PyTorch separately for your CUDA platform.
+-r requirements-node.txt
+rembg>=2.0.57
+tqdm>=4.66

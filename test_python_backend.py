@@ -10,9 +10,15 @@ sys.path.insert(0, str(ROOT / "uv_unwrapper"))
 import torch
 from texture_baker import TextureBaker
 from uv_unwrapper import Unwrapper
+from sf3d.models.tokenizers.dinov2 import Dinov2Model
+from sf3d.system import SF3D
+import open_clip
 
 
 def main() -> None:
+    assert Dinov2Model is not None
+    assert SF3D is not None
+    assert open_clip is not None
     baker = TextureBaker()
     Unwrapper()
 
@@ -29,6 +35,9 @@ def main() -> None:
     assert torch.isfinite(baked).all(), "Interpolation produced non-finite values"
     assert torch.allclose(baked[~mask], torch.zeros_like(baked[~mask]))
 
+    print("SF3D MODEL IMPORT: OK")
+    print("DINOv2 / Transformers compatibility: OK")
+    print("OpenCLIP import: OK")
     print("PURE-PYTHON BACKEND: OK")
     print("Torch:", torch.__version__)
     print("Rasterized pixels:", int(mask.sum()))

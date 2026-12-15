@@ -1,45 +1,48 @@
-# ComfyUI-StableFast3D — Standalone Local Model
+# ComfyUI-StableFast3D
 
-A ComfyUI custom node containing the Stable Fast 3D model architecture and local inference code. It does not import the separate `custom_nodes/stable-fast-3d` folder and does not download the model checkpoint or DINOv2/CLIP weights.
+A Windows-friendly ComfyUI integration of **Stable Fast 3D (SF3D)** based on the official [Stability-AI/stable-fast-3d](https://github.com/Stability-AI/stable-fast-3d) codebase. The official model architecture and local ComfyUI integration are retained, with a Windows pure-Python fallback for UV unwrapping and texture baking.
 
-## Existing local checkpoint
+## Local checkpoint
 
-Keep the existing checkpoint at:
-
-`ComfyUI/models/diffusion_models/stable-fast-3d.safetensors`
-
-The DINOv2 and CLIP parameters are included in this checkpoint.
-
-## Backend
-
-The `texture_baker` and `uv_unwrapper` Python packages now use pure-Python/PyTorch implementations. **No MSVC, CUDA Toolkit, PyTorch C++ headers, or native extension build is required.** The original upstream C++/CUDA sources and setup files remain for reference but are not imported by the runtime backend.
-
-The UV fallback keeps the upstream cube-projection layout but omits the native BVH overlap-splitting stage. Some meshes may consequently have overlapping UV islands and texture artifacts. The CPU rasterizer is slower than the upstream native implementation, especially at high bake resolutions. These trade-offs require validation with actual generated meshes.
+Keep `stable-fast-3d.safetensors` in `ComfyUI/models/diffusion_models`. DINOv2 and CLIP parameters are included in this checkpoint; the local loader does not download model weights or require Hugging Face authentication. The tetrahedra geometry asset is downloaded once and hash-verified.
 
 ## Install
 
-1. Place this repository at `ComfyUI/custom_nodes/ComfyUI-StableFast3D`.
-2. Use ComfyUI Desktop Python to install only missing Python dependencies. In particular, the image estimator requires `open_clip_torch`:
-   ```powershell
-   $Py = "$env:LOCALAPPDATA\Comfy-Desktop\ComfyUI-Installs\ComfyUI\ComfyUI\.venv\Scripts\python.exe"
-   & $Py -m pip install open_clip_torch==2.24.0
-   ```
-   Do not reinstall or upgrade PyTorch for this node.
-3. Do **not** run `build_extensions.bat`; native compilation is no longer part of installation.
-4. Restart ComfyUI.
+Use ComfyUI Desktop's own Python interpreter:
 
-The first model load downloads the upstream 160-resolution tetrahedra geometry asset (about 15 MB). This is geometry data, not a model weight file.
+```powershell
+$Py = "$env:LOCALAPPDATA\Comfy-Desktop\ComfyUI-Installs\ComfyUI\ComfyUI\.venv\Scripts\python.exe"
+& $Py -m pip install -r requirements-node.txt
+```
+
+This requirements file intentionally does not install or replace PyTorch/torchvision. Keep ComfyUI Desktop's CUDA-enabled PyTorch. Do not run `build_extensions.bat` for the local fallback.
 
 ## Nodes
 
-1. **Stable Fast 3D Loader (Local)** — selects the local `.safetensors` checkpoint.
-2. **Stable Fast 3D Image to 3D (Local)** — generates a textured mesh from one image. Use `remesh=none` unless optional remeshing packages are installed.
-3. **Stable Fast 3D Save GLB (Local)** — exports the generated mesh to ComfyUI output.
+- **Stable Fast 3D Loader (Local)** — loads the local checkpoint.
+- **Stable Fast 3D Image to 3D (Local)** — reconstructs a textured mesh from one image.
+- **Stable Fast 3D Save GLB (Local)** — saves the GLB and displays it in the embedded 3D viewer.
+
+For a 6 GB GPU, start at texture resolution **512** and `remesh=none`.
+
+## GPU and CPU stages
+
+The loader logs the actual model device; the inference node logs the device and peak CUDA allocation. If CUDA is available but ComfyUI selects CPU, a warning appears in the ComfyUI log.
+
+The Windows fallback performs UV projection and rasterization with Python/PyTorch. These post-processing stages include CPU work, so GPU utilization may drop after neural inference finishes. The fallback UV unwrap does not include the upstream native BVH overlap-splitting stage, so some models may have overlapping UV islands. High texture resolutions are slower than the upstream native CUDA implementation.
 
 ## Optional remeshing
 
-The default `remesh=none` path does not require `gpytoolbox` or `pynanoinstantmeshes`. Those packages are imported only if their remeshing methods are selected.
+Install `requirements-remesh.txt` only if using triangle or quad remeshing. The default `none` mode does not require those packages.
+
+## Upstream CLI and Gradio demo
+
+The upstream `run.py` and `gradio_app.py` entry points are included. They use the official gated Hugging Face model by default. Accept the model license and obtain access before using those standalone entry points. Install `requirements.txt` or `requirements-demo.txt` only in a separate environment, not in the existing ComfyUI Desktop environment.
 
 ## Validation
 
-The pure-Python backend has been added but has not yet been executed in the target ComfyUI environment. A successful import test and a complete image-to-GLB generation are still required before considering the node validated.
+The Windows CI workflow checks Python syntax, SF3D/DINOv2/OpenCLIP imports, and the pure-Python rasterizer. CI cannot verify a complete image-to-GLB generation with your private local checkpoint; that final end-to-end test must run inside ComfyUI.
+
+## License
+
+See `LICENSE.md`, `UPSTREAM_LICENSE.md`, and the [official model card](https://huggingface.co/stabilityai/stable-fast-3d). Model weights have separate access and license conditions.

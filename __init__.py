@@ -1,3 +1,4 @@
+import base64
 import os
 import sys
 import logging
@@ -120,9 +121,19 @@ def _load_local_model(weight_name):
             f"Missing keys: {len(missing)}; unexpected keys: {len(unexpected)}."
         )
 
-    device = comfy.model_management.get_torch_device()
+    device = torch.device(comfy.model_management.get_torch_device())
+    if device.type == "cpu" and torch.cuda.is_available():
+        logging.warning("Stable Fast 3D: ComfyUI selected CPU although CUDA is available. Check ComfyUI VRAM/device settings.")
+    logging.info("Stable Fast 3D: moving model to %s", device)
     model.to(device)
     model.eval()
+    actual_device = next(model.parameters()).device
+    if actual_device.type != device.type:
+        raise RuntimeError(f"Stable Fast 3D device mismatch: requested {device}, model is on {actual_device}.")
+    if actual_device.type == "cuda":
+        logging.info("Stable Fast 3D: model is on %s (%s)", actual_device, torch.cuda.get_device_name(actual_device))
+    else:
+        logging.info("Stable Fast 3D: model is running on %s", actual_device)
     return model
 
 
@@ -161,7 +172,7 @@ class StableFast3DLocalImageTo3D:
                 "model": ("SF3D_MODEL",),
                 "image": ("IMAGE",),
                 "foreground_ratio": ("FLOAT", {"default": 0.85, "min": 0.1, "max": 1.0, "step": 0.01}),
-                "texture_resolution": ("INT", {"default": 1024, "min": 512, "max": 2048, "step": 256}),
+                "texture_resolution": ("INT", {"default": 512, "min": 512, "max": 2048, "step": 256}),
                 "remesh": (["none", "triangle", "quad"],),
                 "vertex_count": ("INT", {"default": -1, "min": -1, "max": 20000, "step": 100}),
             },
@@ -190,6 +201,9 @@ class StableFast3DLocalImageTo3D:
             if device.type == "cuda" else nullcontext()
         )
 
+        logging.info("Stable Fast 3D: inference started on %s", device)
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(device)
         with torch.inference_mode(), amp_context:
             mesh, _ = model.run_image(
                 pil_image,
@@ -197,6 +211,9 @@ class StableFast3DLocalImageTo3D:
                 remesh=remesh,
                 vertex_count=vertex_count,
             )
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+            logging.info("Stable Fast 3D: peak CUDA allocation %.0f MiB", torch.cuda.max_memory_allocated(device) / (1024 * 1024))
 
         if mesh is None or getattr(mesh, "vertices", np.empty((0, 3))).shape[0] == 0:
             raise ValueError("Stable Fast 3D did not detect a usable subject.")
@@ -221,6 +238,7 @@ class StableFast3DLocalSaveGLB:
     def save(self, mesh, filename_prefix):
         output_dir = folder_paths.get_output_directory()
         saved = []
+        glbs = []
         for index, item in enumerate(mesh):
             scene = trimesh.Scene(item)
             glb = gltf.export_glb(scene, include_normals=True)
@@ -230,8 +248,9 @@ class StableFast3DLocalSaveGLB:
             with open(path, "wb") as file:
                 file.write(glb)
             saved.append(path)
+            glbs.append(base64.b64encode(glb).decode("ascii"))
             logging.info("Stable Fast 3D saved: %s", path)
-        return {"ui": {"text": saved}}
+        return {"ui": {"text": saved, "glbs": glbs}}
 
 
 NODE_CLASS_MAPPINGS = {
@@ -246,4 +265,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "StableFast3DLocalSaveGLB": "Stable Fast 3D Save GLB (Local)",
 }
 
-__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]
+WEB_DIRECTORY = "./comfyui"
+
+__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
