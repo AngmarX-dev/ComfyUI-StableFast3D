@@ -81,10 +81,15 @@ def _load_local_model(weight_name):
     from omegaconf import OmegaConf
     from safetensors.torch import load_model
 
+    logging.info("Stable Fast 3D: loader stage 1/6 - checking tetrahedra asset")
     from ensure_assets import ensure_tetrahedra_asset
     ensure_tetrahedra_asset()
+    logging.info("Stable Fast 3D: loader stage 1/6 - tetrahedra asset ready")
 
+    logging.info("Stable Fast 3D: loader stage 2/6 - importing SF3D backend")
     SF3D, _ = _get_sf3d_class()
+    logging.info("Stable Fast 3D: loader stage 2/6 - backend imported")
+
     config_path = os.path.join(PLUGIN_DIR, "config.yaml")
     weight_path = folder_paths.get_full_path("diffusion_models", weight_name)
 
@@ -95,6 +100,7 @@ def _load_local_model(weight_name):
 
     # Prevent the upstream tokenizer from downloading facebook/dinov2-large.
     # The DINOv2 weights are expected to be part of the SF3D checkpoint.
+    logging.info("Stable Fast 3D: loader stage 3/6 - preparing local DINOv2 configuration")
     from sf3d.models.tokenizers.dinov2 import Dinov2Model
     had_own_method = "from_pretrained" in Dinov2Model.__dict__
     original_method = Dinov2Model.__dict__.get("from_pretrained")
@@ -104,16 +110,20 @@ def _load_local_model(weight_name):
 
     Dinov2Model.from_pretrained = classmethod(offline_from_pretrained)
     try:
+        logging.info("Stable Fast 3D: loader stage 4/6 - reading config and constructing model; this can take time and RAM")
         cfg = OmegaConf.load(config_path)
         OmegaConf.resolve(cfg)
         model = SF3D(cfg)
+        logging.info("Stable Fast 3D: loader stage 4/6 - model structure created")
     finally:
         if had_own_method:
             Dinov2Model.from_pretrained = original_method
         else:
             delattr(Dinov2Model, "from_pretrained")
 
+    logging.info("Stable Fast 3D: loader stage 5/6 - loading checkpoint weights from %s", weight_path)
     missing, unexpected = load_model(model, weight_path)
+    logging.info("Stable Fast 3D: loader stage 5/6 - checkpoint read finished")
     if missing or unexpected:
         raise RuntimeError(
             "Checkpoint/model architecture mismatch. "
@@ -123,7 +133,7 @@ def _load_local_model(weight_name):
     device = torch.device(comfy.model_management.get_torch_device())
     if device.type == "cpu" and torch.cuda.is_available():
         logging.warning("Stable Fast 3D: ComfyUI selected CPU although CUDA is available. Check ComfyUI VRAM/device settings.")
-    logging.info("Stable Fast 3D: moving model to %s", device)
+    logging.info("Stable Fast 3D: loader stage 6/6 - moving model to %s", device)
     model.to(device)
     model.eval()
     actual_device = next(model.parameters()).device
@@ -155,7 +165,10 @@ class StableFast3DLocalLoader:
         return {"required": {"model_name": (names or [preferred],)}}
 
     def load(self, model_name):
-        return (_load_local_model(model_name),)
+        logging.info("Stable Fast 3D: Loader node execution started for %s", model_name)
+        model = _load_local_model(model_name)
+        logging.info("Stable Fast 3D: Loader node execution completed successfully")
+        return (model,)
 
 
 class StableFast3DLocalImageTo3D:
