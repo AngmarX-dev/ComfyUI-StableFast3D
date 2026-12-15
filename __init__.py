@@ -1,4 +1,3 @@
-import base64
 import os
 import sys
 import logging
@@ -238,7 +237,6 @@ class StableFast3DLocalSaveGLB:
     def save(self, mesh, filename_prefix):
         output_dir = folder_paths.get_output_directory()
         saved = []
-        glbs = []
         for index, item in enumerate(mesh):
             scene = trimesh.Scene(item)
             glb = gltf.export_glb(scene, include_normals=True)
@@ -248,9 +246,8 @@ class StableFast3DLocalSaveGLB:
             with open(path, "wb") as file:
                 file.write(glb)
             saved.append(path)
-            glbs.append(base64.b64encode(glb).decode("ascii"))
             logging.info("Stable Fast 3D saved: %s", path)
-        return {"ui": {"text": saved, "glbs": glbs}}
+        return {"ui": {"text": saved}}
 
 
 NODE_CLASS_MAPPINGS = {
@@ -265,6 +262,4 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "StableFast3DLocalSaveGLB": "Stable Fast 3D Save GLB (Local)",
 }
 
-WEB_DIRECTORY = "./comfyui"
-
-__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
+__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]
