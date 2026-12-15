@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+import torch
+
+from texture_baker import TextureBaker
+from uv_unwrapper import Unwrapper
+
+
+def main() -> None:
+    baker = TextureBaker()
+    Unwrapper()
+
+    # One right triangle covering a visible part of a 16x16 atlas.
+    uv = torch.tensor([[0.05, 0.05], [0.95, 0.05], [0.05, 0.95]], dtype=torch.float32)
+    faces = torch.tensor([[0, 1, 2]], dtype=torch.long)
+    rast = baker.rasterize(uv, faces, 16)
+    mask = baker.get_mask(rast)
+    assert rast.shape == (16, 16, 4), rast.shape
+    assert int(mask.sum()) > 0, "Rasterizer produced an empty mask"
+
+    attrs = torch.tensor([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+    baked = baker.interpolate(attrs, rast, faces)
+    assert baked.shape == (16, 16, 3), baked.shape
+    assert torch.isfinite(baked).all(), "Interpolation produced non-finite values"
+    assert torch.allclose(baked[~mask], torch.zeros_like(baked[~mask]))
+
+    print("PURE-PYTHON BACKEND: OK")
+    print("Torch:", torch.__version__)
+    print("Rasterized pixels:", int(mask.sum()))
+    print("Raster shape:", tuple(rast.shape))
+    print("Baked shape:", tuple(baked.shape))
+
+
+if __name__ == "__main__":
+    main()
