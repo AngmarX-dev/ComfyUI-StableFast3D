@@ -2,7 +2,6 @@ import os
 import sys
 import logging
 from contextlib import nullcontext
-from io import BytesIO
 
 from comfy_api.latest import Types
 
@@ -264,7 +263,11 @@ class StableFast3DLocalSaveGLB:
 
     def save(self, mesh, filename_prefix):
         output_dir = folder_paths.get_output_directory()
+        if not mesh:
+            raise ValueError("Stable Fast 3D received an empty mesh batch.")
+
         saved = []
+        last_saved_path = None
         for index, item in enumerate(mesh):
             scene = trimesh.Scene(item)
             glb = gltf.export_glb(scene, include_normals=True)
@@ -274,8 +277,13 @@ class StableFast3DLocalSaveGLB:
             with open(path, "wb") as file:
                 file.write(glb)
             saved.append(path)
+            last_saved_path = path
             logging.info("Stable Fast 3D saved: %s", path)
-        file3d = Types.File3D(BytesIO(glb), file_format="glb")
+
+        # Use the exact disk-backed GLB that was saved above. This avoids
+        # maintaining a second in-memory copy and lets Preview3DAdvanced
+        # copy the same verified file into its temp directory.
+        file3d = Types.File3D(last_saved_path, file_format="glb")
         return {"ui": {"text": saved}, "result": (file3d,)}
 
 
