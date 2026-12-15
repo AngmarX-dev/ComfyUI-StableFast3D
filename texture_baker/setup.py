@@ -14,7 +14,7 @@ if use_cuda:
         "texture_baker._C",
         sources,
         extra_compile_args={
-            "cxx": ["/O2", "/std:c++17"],
+            "cxx": ["/O2", "/std:c++17", "/openmp"],
             "nvcc": ["-O3", "-std=c++17", "-Xcompiler=/O2"],
         },
     )
@@ -22,7 +22,7 @@ else:
     ext = CppExtension(
         "texture_baker._C",
         sources,
-        extra_compile_args=["/O2", "/std:c++17"],
+        extra_compile_args=["/O2", "/std:c++17", "/openmp"],
     )
 
 setup(
