@@ -15,23 +15,15 @@ PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
 CATEGORY = "StableFast3D/Local"
 
 def _get_sf3d_class():
-    # Reuse the already-installed official SF3D source tree.
-    candidates = [
-        os.path.abspath(os.path.join(PLUGIN_DIR, "..", "stable-fast-3d")),
-        os.path.abspath(os.path.join(folder_paths.base_path, "custom_nodes", "stable-fast-3d")),
+    # All SF3D Python sources are vendored inside this custom-node repository.
+    local_paths = [
+        PLUGIN_DIR,
+        os.path.join(PLUGIN_DIR, "texture_baker"),
+        os.path.join(PLUGIN_DIR, "uv_unwrapper"),
     ]
-    upstream_dir = next(
-        (p for p in candidates if os.path.isdir(os.path.join(p, "sf3d"))),
-        None,
-    )
-    if upstream_dir is None:
-        raise RuntimeError(
-            "Stable Fast 3D source code was not found. Keep the existing "
-            "'stable-fast-3d' folder beside 'ComfyUI-StableFast3D' in custom_nodes."
-        )
-
-    if upstream_dir not in sys.path:
-        sys.path.insert(0, upstream_dir)
+    for path in reversed(local_paths):
+        if path not in sys.path:
+            sys.path.insert(0, path)
 
     from sf3d.system import SF3D
     from sf3d.utils import resize_foreground
@@ -64,6 +56,9 @@ def _local_dinov2_config():
 def _load_local_model(weight_name):
     from omegaconf import OmegaConf
     from safetensors.torch import load_model
+
+    from ensure_assets import ensure_tetrahedra_asset
+    ensure_tetrahedra_asset()
 
     SF3D, _ = _get_sf3d_class()
     config_path = os.path.join(PLUGIN_DIR, "config.yaml")
