@@ -21,14 +21,19 @@ CATEGORY = "StableFast3D/Local"
 
 def _get_sf3d_class():
     # All SF3D Python sources are vendored inside this custom-node repository.
-    local_paths = [
-        PLUGIN_DIR,
-        os.path.join(PLUGIN_DIR, "texture_baker"),
-        os.path.join(PLUGIN_DIR, "uv_unwrapper"),
-    ]
-    for path in reversed(local_paths):
-        if path not in sys.path:
-            sys.path.insert(0, path)
+    # The repository contains an outer folder named "uv_unwrapper" and the
+    # actual importable package one level deeper:
+    #   uv_unwrapper/uv_unwrapper/__init__.py
+    # If PLUGIN_DIR is searched first, Python treats the outer folder as a
+    # namespace package and never reaches the real package. Put the inner
+    # package root before PLUGIN_DIR.
+    uv_package_root = os.path.join(PLUGIN_DIR, "uv_unwrapper")
+    texture_package_root = os.path.join(PLUGIN_DIR, "texture_baker")
+    local_paths = [uv_package_root, texture_package_root, PLUGIN_DIR]
+    for path in local_paths:
+        if path in sys.path:
+            sys.path.remove(path)
+    sys.path[:0] = local_paths
 
     from sf3d.system import SF3D
     from sf3d.utils import resize_foreground
