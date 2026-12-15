@@ -1,7 +1,13 @@
 from __future__ import annotations
 
-import torch
+import sys
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "texture_baker"))
+sys.path.insert(0, str(ROOT / "uv_unwrapper"))
+
+import torch
 from texture_baker import TextureBaker
 from uv_unwrapper import Unwrapper
 
@@ -10,7 +16,6 @@ def main() -> None:
     baker = TextureBaker()
     Unwrapper()
 
-    # One right triangle covering a visible part of a 16x16 atlas.
     uv = torch.tensor([[0.05, 0.05], [0.95, 0.05], [0.05, 0.95]], dtype=torch.float32)
     faces = torch.tensor([[0, 1, 2]], dtype=torch.long)
     rast = baker.rasterize(uv, faces, 16)
