@@ -33,10 +33,24 @@ from transformers.modeling_outputs import (
 )
 from transformers.modeling_utils import PreTrainedModel
 from transformers.models.dinov2.configuration_dinov2 import Dinov2Config
-from transformers.pytorch_utils import (
-    find_pruneable_heads_and_indices,
-    prune_linear_layer,
-)
+from transformers.pytorch_utils import prune_linear_layer
+
+
+def find_pruneable_heads_and_indices(
+    heads: Set[int],
+    n_heads: int,
+    head_size: int,
+    already_pruned_heads: Set[int],
+) -> Tuple[Set[int], torch.LongTensor]:
+    """Return attention-head indices to keep, compatible with Transformers v5."""
+    mask = torch.ones(n_heads, head_size)
+    heads = set(heads) - already_pruned_heads
+    for head in heads:
+        adjusted_head = head - sum(1 for h in already_pruned_heads if h < head)
+        mask[adjusted_head] = 0
+    mask = mask.view(-1).contiguous().eq(1)
+    index = torch.arange(len(mask))[mask].long()
+    return heads, index
 from transformers.utils import (
     add_code_sample_docstrings,
     add_start_docstrings,
