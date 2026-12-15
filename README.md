@@ -1,6 +1,6 @@
 # ComfyUI-StableFast3D
 
-A Windows-friendly ComfyUI integration of **Stable Fast 3D (SF3D)** based on the official [Stability-AI/stable-fast-3d](https://github.com/Stability-AI/stable-fast-3d) codebase. The official model architecture and local ComfyUI integration are retained, with a Windows pure-Python fallback for UV unwrapping and texture baking.
+A Windows-friendly, backend-only ComfyUI integration of **Stable Fast 3D (SF3D)** based on the official [Stability-AI/stable-fast-3d](https://github.com/Stability-AI/stable-fast-3d) codebase. It provides image-to-mesh generation and GLB file export. 3D visualization is handled by ComfyUI's own 3D Preview, not by a bundled web interface.
 
 ## Local checkpoint
 
@@ -21,7 +21,7 @@ This requirements file intentionally does not install or replace PyTorch/torchvi
 
 - **Stable Fast 3D Loader (Local)** — loads the local checkpoint.
 - **Stable Fast 3D Image to 3D (Local)** — reconstructs a textured mesh from one image.
-- **Stable Fast 3D Save GLB (Local)** — saves the GLB and displays it in the embedded 3D viewer.
+- **Stable Fast 3D Save GLB (Local)** — saves the GLB file to ComfyUI's output directory.
 
 For a 6 GB GPU, start at texture resolution **512** and `remesh=none`.
 
@@ -34,10 +34,6 @@ The Windows fallback performs UV projection and rasterization with Python/PyTorc
 ## Optional remeshing
 
 Install `requirements-remesh.txt` only if using triangle or quad remeshing. The default `none` mode does not require those packages.
-
-## Upstream CLI and Gradio demo
-
-The upstream `run.py` and `gradio_app.py` entry points are included. They use the official gated Hugging Face model by default. Accept the model license and obtain access before using those standalone entry points. Install `requirements.txt` or `requirements-demo.txt` only in a separate environment, not in the existing ComfyUI Desktop environment.
 
 ## Validation
 
