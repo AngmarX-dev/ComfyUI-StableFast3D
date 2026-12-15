@@ -2,6 +2,9 @@ import os
 import sys
 import logging
 from contextlib import nullcontext
+from io import BytesIO
+
+from comfy_api.latest import Types
 
 import folder_paths
 import comfy.model_management
@@ -184,6 +187,7 @@ class StableFast3DLocalImageTo3D:
                 "model": ("SF3D_MODEL",),
                 "image": ("IMAGE",),
                 "foreground_ratio": ("FLOAT", {"default": 0.85, "min": 0.1, "max": 1.0, "step": 0.01}),
+                "background_mode": (["auto", "remove", "keep"], {"default": "auto"}),
                 "texture_resolution": ("INT", {"default": 512, "min": 512, "max": 2048, "step": 256}),
                 "remesh": (["none", "triangle", "quad"],),
                 "vertex_count": ("INT", {"default": -1, "min": -1, "max": 20000, "step": 100}),
@@ -191,7 +195,7 @@ class StableFast3DLocalImageTo3D:
             "optional": {"mask": ("MASK",)},
         }
 
-    def generate(self, model, image, foreground_ratio, texture_resolution, remesh, vertex_count, mask=None):
+    def generate(self, model, image, foreground_ratio, background_mode, texture_resolution, remesh, vertex_count, mask=None):
         if image.shape[0] != 1:
             raise ValueError("Stable Fast 3D Local processes one image at a time.")
 
@@ -203,8 +207,18 @@ class StableFast3DLocalImageTo3D:
             mask_np = np.clip(255.0 * mask[0].detach().cpu().numpy(), 0, 255).astype(np.uint8)
             pil_image = pil_image.convert("RGB")
             pil_image.putalpha(Image.fromarray(mask_np, mode="L"))
-        elif pil_image.mode != "RGBA":
-            pil_image = pil_image.convert("RGBA")
+        else:
+            if pil_image.mode != "RGBA":
+                pil_image = pil_image.convert("RGBA")
+            alpha_has_transparency = pil_image.getextrema()[3][0] < 255
+            should_remove = background_mode == "remove" or (
+                background_mode == "auto" and not alpha_has_transparency
+            )
+            if should_remove:
+                from sf3d.utils import remove_background
+                logging.info("Stable Fast 3D: removing image background before reconstruction")
+                pil_image = remove_background(pil_image, force=(background_mode == "remove"))
+                logging.info("Stable Fast 3D: background removal completed")
 
         pil_image = resize_foreground(pil_image, foreground_ratio)
         device = next(model.parameters()).device
@@ -236,7 +250,8 @@ class StableFast3DLocalSaveGLB:
     CATEGORY = CATEGORY
     FUNCTION = "save"
     OUTPUT_NODE = True
-    RETURN_TYPES = ()
+    RETURN_TYPES = ("FILE_3D_GLB",)
+    RETURN_NAMES = ("model_3d",)
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -260,7 +275,8 @@ class StableFast3DLocalSaveGLB:
                 file.write(glb)
             saved.append(path)
             logging.info("Stable Fast 3D saved: %s", path)
-        return {"ui": {"text": saved}}
+        file3d = Types.File3D(BytesIO(glb), file_format="glb")
+        return {"ui": {"text": saved}, "result": (file3d,)}
 
 
 NODE_CLASS_MAPPINGS = {
