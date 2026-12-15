@@ -12,6 +12,11 @@ from PIL import Image
 from trimesh.exchange import gltf
 
 PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+# ComfyUI loads custom-node __init__.py by file path; it does not always add
+# the plugin directory to sys.path. Add it before importing sibling modules.
+if PLUGIN_DIR not in sys.path:
+    sys.path.insert(0, PLUGIN_DIR)
+
 CATEGORY = "StableFast3D/Local"
 
 def _get_sf3d_class():
