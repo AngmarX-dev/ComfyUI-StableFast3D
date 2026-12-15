@@ -822,7 +822,20 @@ class Dinov2Model(Dinov2PreTrainedModel):
         # attention_probs has shape bsz x n_heads x N x N
         # input head_mask has shape [num_heads] or [num_hidden_layers x num_heads]
         # and head_mask is converted to shape [num_hidden_layers x batch x num_heads x seq_length x seq_length]
-        head_mask = self.get_head_mask(head_mask, self.config.num_hidden_layers)
+        if head_mask is None:
+            # Transformers v5 removed PreTrainedModel.get_head_mask.
+            # The normal SF3D inference path does not pass a head mask, so
+            # provide one None entry per encoder layer instead.
+            head_mask = [None] * self.config.num_hidden_layers
+        elif hasattr(self, "get_head_mask"):
+            # Retain compatibility with Transformers versions that still
+            # provide the helper for callers explicitly supplying a mask.
+            head_mask = self.get_head_mask(head_mask, self.config.num_hidden_layers)
+        else:
+            raise ValueError(
+                "Explicit DINOv2 head masks are not supported by this "
+                "Transformers version; call the model without head_mask."
+            )
 
         embedding_output = self.embeddings(
             pixel_values, bool_masked_pos=bool_masked_pos
