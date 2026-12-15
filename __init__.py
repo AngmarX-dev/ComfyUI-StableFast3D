@@ -4,6 +4,7 @@ import logging
 from contextlib import nullcontext
 
 import folder_paths
+import comfy.model_management
 import numpy as np
 import torch
 import trimesh
@@ -76,7 +77,8 @@ def _load_local_model(weight_name):
     # Prevent the upstream tokenizer from downloading facebook/dinov2-large.
     # The DINOv2 weights are expected to be part of the SF3D checkpoint.
     from sf3d.models.tokenizers.dinov2 import Dinov2Model
-    original_from_pretrained = Dinov2Model.from_pretrained
+    had_own_method = "from_pretrained" in Dinov2Model.__dict__
+    original_method = Dinov2Model.__dict__.get("from_pretrained")
 
     def offline_from_pretrained(cls, *args, **kwargs):
         return cls(_local_dinov2_config())
@@ -87,7 +89,10 @@ def _load_local_model(weight_name):
         OmegaConf.resolve(cfg)
         model = SF3D(cfg)
     finally:
-        Dinov2Model.from_pretrained = original_from_pretrained
+        if had_own_method:
+            Dinov2Model.from_pretrained = original_method
+        else:
+            delattr(Dinov2Model, "from_pretrained")
 
     missing, unexpected = load_model(model, weight_path)
     if missing or unexpected:
@@ -96,9 +101,7 @@ def _load_local_model(weight_name):
             f"Missing keys: {len(missing)}; unexpected keys: {len(unexpected)}."
         )
 
-    device = folder_paths.get_torch_device() if hasattr(folder_paths, "get_torch_device") else torch.device(
-        "cuda" if torch.cuda.is_available() else "cpu"
-    )
+    device = comfy.model_management.get_torch_device()
     model.to(device)
     model.eval()
     return model
