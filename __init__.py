@@ -65,7 +65,7 @@ def _local_dinov2_config():
         hidden_size=1024,
         num_hidden_layers=24,
         num_attention_heads=16,
-        mlp_ratio=4.0,
+        mlp_ratio=4,
         hidden_act="gelu",
         layer_norm_eps=1e-6,
         attention_probs_dropout_prob=0.0,
