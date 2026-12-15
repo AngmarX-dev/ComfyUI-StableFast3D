@@ -1,4 +1,4 @@
-import torch  # noqa: F401
+"""Pure-Python texture baking backend; no compiled _C module is required."""
+from .baker import TextureBaker
 
-from . import _C  # noqa: F401
-from .baker import TextureBaker  # noqa: F401
+__all__ = ["TextureBaker"]
