@@ -12,7 +12,7 @@ sources = [
 ext = CppExtension(
     "uv_unwrapper._C",
     sources,
-    extra_compile_args=["/O2", "/std:c++17"],
+    extra_compile_args=["/O2", "/std:c++17", "/openmp"],
 )
 setup(
     name="sf3d-uv-unwrapper-local",
