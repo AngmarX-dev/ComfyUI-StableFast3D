@@ -3,9 +3,7 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Optional
 
-import gpytoolbox
 import numpy as np
-import pynanoinstantmeshes
 import torch
 import torch.nn.functional as F
 import trimesh
@@ -161,6 +159,14 @@ class Mesh:
         v_pos = self.v_pos.detach().cpu().numpy().astype(np.float32)
         t_pos_idx = self.t_pos_idx.detach().cpu().numpy().astype(np.uint32)
 
+        try:
+            import pynanoinstantmeshes
+        except ImportError as exc:
+            raise RuntimeError(
+                "Quad remeshing requires the optional pynanoinstantmeshes package. "
+                "Use remesh='none' or install the optional remeshing dependency."
+            ) from exc
+
         new_vert, new_faces = pynanoinstantmeshes.remesh(
             v_pos,
             t_pos_idx,
@@ -193,6 +199,14 @@ class Mesh:
             print("Triangle reduction:", reduction)
             v_pos = self.v_pos.detach().cpu().numpy().astype(np.float32)
             t_pos_idx = self.t_pos_idx.detach().cpu().numpy().astype(np.int32)
+            try:
+                import gpytoolbox
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Triangle remeshing requires the optional gpytoolbox package. "
+                    "Use remesh='none' or install the optional remeshing dependency."
+                ) from exc
+
             if reduction > 1.0:
                 subdivide_iters = int(math.ceil(math.log(reduction) / math.log(2)))
                 print("Subdivide iters:", subdivide_iters)
