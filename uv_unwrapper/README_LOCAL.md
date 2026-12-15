@@ -1,0 +1,1 @@
+This folder vendors the upstream uv_unwrapper sources for the ComfyUI-StableFast3D plugin. Build from this directory using the repository's build_extensions.py script. The Python package is in ./uv_unwrapper.
