@@ -1,0 +1,227 @@
+import os
+import sys
+import logging
+from contextlib import nullcontext
+
+import folder_paths
+import numpy as np
+import torch
+import trimesh
+from PIL import Image
+from trimesh.exchange import gltf
+
+PLUGIN_DIR = os.path.dirname(os.path.abspath(__file__))
+CATEGORY = "StableFast3D/Local"
+
+def _get_sf3d_class():
+    # Reuse the already-installed official SF3D source tree.
+    candidates = [
+        os.path.abspath(os.path.join(PLUGIN_DIR, "..", "stable-fast-3d")),
+        os.path.abspath(os.path.join(folder_paths.base_path, "custom_nodes", "stable-fast-3d")),
+    ]
+    upstream_dir = next(
+        (p for p in candidates if os.path.isdir(os.path.join(p, "sf3d"))),
+        None,
+    )
+    if upstream_dir is None:
+        raise RuntimeError(
+            "Stable Fast 3D source code was not found. Keep the existing "
+            "'stable-fast-3d' folder beside 'ComfyUI-StableFast3D' in custom_nodes."
+        )
+
+    if upstream_dir not in sys.path:
+        sys.path.insert(0, upstream_dir)
+
+    from sf3d.system import SF3D
+    from sf3d.utils import resize_foreground
+    return SF3D, resize_foreground
+
+
+def _local_dinov2_config():
+    # DINOv2-L architecture. Its trained parameters are loaded from the
+    # existing Stable Fast 3D safetensors checkpoint, avoiding a HF download.
+    from transformers.models.dinov2.configuration_dinov2 import Dinov2Config
+    return Dinov2Config(
+        image_size=518,
+        patch_size=14,
+        num_channels=3,
+        hidden_size=1024,
+        num_hidden_layers=24,
+        num_attention_heads=16,
+        mlp_ratio=4.0,
+        hidden_act="gelu",
+        layer_norm_eps=1e-6,
+        attention_probs_dropout_prob=0.0,
+        hidden_dropout_prob=0.0,
+        qkv_bias=True,
+        layerscale_value=1.0,
+        drop_path_rate=0.0,
+        use_swiglu_ffn=False,
+    )
+
+
+def _load_local_model(weight_name):
+    from omegaconf import OmegaConf
+    from safetensors.torch import load_model
+
+    SF3D, _ = _get_sf3d_class()
+    config_path = os.path.join(PLUGIN_DIR, "config.yaml")
+    weight_path = folder_paths.get_full_path("diffusion_models", weight_name)
+
+    if not weight_path or not os.path.isfile(weight_path):
+        raise FileNotFoundError(
+            f"Model '{weight_name}' was not found in ComfyUI/models/diffusion_models."
+        )
+
+    # Prevent the upstream tokenizer from downloading facebook/dinov2-large.
+    # The DINOv2 weights are expected to be part of the SF3D checkpoint.
+    from sf3d.models.tokenizers.dinov2 import Dinov2Model
+    original_from_pretrained = Dinov2Model.from_pretrained
+
+    def offline_from_pretrained(cls, *args, **kwargs):
+        return cls(_local_dinov2_config())
+
+    Dinov2Model.from_pretrained = classmethod(offline_from_pretrained)
+    try:
+        cfg = OmegaConf.load(config_path)
+        OmegaConf.resolve(cfg)
+        model = SF3D(cfg)
+    finally:
+        Dinov2Model.from_pretrained = original_from_pretrained
+
+    missing, unexpected = load_model(model, weight_path)
+    if missing or unexpected:
+        raise RuntimeError(
+            "Checkpoint/model architecture mismatch. "
+            f"Missing keys: {len(missing)}; unexpected keys: {len(unexpected)}."
+        )
+
+    device = folder_paths.get_torch_device() if hasattr(folder_paths, "get_torch_device") else torch.device(
+        "cuda" if torch.cuda.is_available() else "cpu"
+    )
+    model.to(device)
+    model.eval()
+    return model
+
+
+class StableFast3DLocalLoader:
+    CATEGORY = CATEGORY
+    FUNCTION = "load"
+    RETURN_TYPES = ("SF3D_MODEL",)
+    RETURN_NAMES = ("model",)
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        names = [
+            name for name in folder_paths.get_filename_list("diffusion_models")
+            if name.lower().endswith(".safetensors")
+        ]
+        preferred = "stable-fast-3d.safetensors"
+        if preferred in names:
+            names.remove(preferred)
+            names.insert(0, preferred)
+        return {"required": {"model_name": (names or [preferred],)}}
+
+    def load(self, model_name):
+        return (_load_local_model(model_name),)
+
+
+class StableFast3DLocalImageTo3D:
+    CATEGORY = CATEGORY
+    FUNCTION = "generate"
+    RETURN_TYPES = ("MESH",)
+    RETURN_NAMES = ("mesh",)
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "model": ("SF3D_MODEL",),
+                "image": ("IMAGE",),
+                "foreground_ratio": ("FLOAT", {"default": 0.85, "min": 0.1, "max": 1.0, "step": 0.01}),
+                "texture_resolution": ("INT", {"default": 1024, "min": 512, "max": 2048, "step": 256}),
+                "remesh": (["none", "triangle", "quad"],),
+                "vertex_count": ("INT", {"default": -1, "min": -1, "max": 20000, "step": 100}),
+            },
+            "optional": {"mask": ("MASK",)},
+        }
+
+    def generate(self, model, image, foreground_ratio, texture_resolution, remesh, vertex_count, mask=None):
+        if image.shape[0] != 1:
+            raise ValueError("Stable Fast 3D Local processes one image at a time.")
+
+        SF3D, resize_foreground = _get_sf3d_class()
+        image_np = torch.clamp(torch.round(255.0 * image[0]), 0, 255).to(torch.uint8).cpu().numpy()
+        pil_image = Image.fromarray(image_np)
+
+        if mask is not None:
+            mask_np = np.clip(255.0 * mask[0].detach().cpu().numpy(), 0, 255).astype(np.uint8)
+            pil_image = pil_image.convert("RGB")
+            pil_image.putalpha(Image.fromarray(mask_np, mode="L"))
+        elif pil_image.mode != "RGBA":
+            pil_image = pil_image.convert("RGBA")
+
+        pil_image = resize_foreground(pil_image, foreground_ratio)
+        device = next(model.parameters()).device
+        amp_context = (
+            torch.autocast(device_type="cuda", dtype=torch.float16)
+            if device.type == "cuda" else nullcontext()
+        )
+
+        with torch.inference_mode(), amp_context:
+            mesh, _ = model.run_image(
+                pil_image,
+                bake_resolution=texture_resolution,
+                remesh=remesh,
+                vertex_count=vertex_count,
+            )
+
+        if mesh is None or getattr(mesh, "vertices", np.empty((0, 3))).shape[0] == 0:
+            raise ValueError("Stable Fast 3D did not detect a usable subject.")
+        return ([mesh],)
+
+
+class StableFast3DLocalSaveGLB:
+    CATEGORY = CATEGORY
+    FUNCTION = "save"
+    OUTPUT_NODE = True
+    RETURN_TYPES = ()
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "mesh": ("MESH",),
+                "filename_prefix": ("STRING", {"default": "StableFast3D"}),
+            }
+        }
+
+    def save(self, mesh, filename_prefix):
+        output_dir = folder_paths.get_output_directory()
+        saved = []
+        for index, item in enumerate(mesh):
+            scene = trimesh.Scene(item)
+            glb = gltf.export_glb(scene, include_normals=True)
+            folder, filename, counter, _, _ = folder_paths.get_save_image_path(filename_prefix, output_dir)
+            filename = filename.replace("%batch_num%", str(index))
+            path = os.path.join(folder, f"{filename}_{counter:05}_.glb")
+            with open(path, "wb") as file:
+                file.write(glb)
+            saved.append(path)
+            logging.info("Stable Fast 3D saved: %s", path)
+        return {"ui": {"text": saved}}
+
+
+NODE_CLASS_MAPPINGS = {
+    "StableFast3DLocalLoader": StableFast3DLocalLoader,
+    "StableFast3DLocalImageTo3D": StableFast3DLocalImageTo3D,
+    "StableFast3DLocalSaveGLB": StableFast3DLocalSaveGLB,
+}
+
+NODE_DISPLAY_NAME_MAPPINGS = {
+    "StableFast3DLocalLoader": "Stable Fast 3D Loader (Local)",
+    "StableFast3DLocalImageTo3D": "Stable Fast 3D Image to 3D (Local)",
+    "StableFast3DLocalSaveGLB": "Stable Fast 3D Save GLB (Local)",
+}
+
+__all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]
