@@ -35,6 +35,20 @@ def _get_sf3d_class():
             sys.path.remove(path)
     sys.path[:0] = local_paths
 
+    # A legacy custom node can leave an empty namespace package cached under
+    # the same name. Remove that foreign package before importing our vendored
+    # implementation, otherwise `from uv_unwrapper import Unwrapper` fails.
+    cached_uv = sys.modules.get("uv_unwrapper")
+    cached_file = getattr(cached_uv, "__file__", None)
+    expected_init = os.path.join(uv_package_root, "uv_unwrapper", "__init__.py")
+    if cached_uv is not None:
+        cached_path = os.path.realpath(cached_file) if cached_file else None
+        expected_path = os.path.realpath(expected_init)
+        if cached_path != expected_path:
+            for module_name in list(sys.modules):
+                if module_name == "uv_unwrapper" or module_name.startswith("uv_unwrapper."):
+                    sys.modules.pop(module_name, None)
+
     from sf3d.system import SF3D
     from sf3d.utils import resize_foreground
     return SF3D, resize_foreground
